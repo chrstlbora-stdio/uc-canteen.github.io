@@ -1,0 +1,6 @@
+{
+  "name": "U Canteen — Maestro Burger Pre-Order",
+  "description": "Pre-order food from Maestro Burger at U Canteen while in class, then claim and pay with your nickname when class ends.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

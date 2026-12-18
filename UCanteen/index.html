@@ -1,0 +1,466 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>UC Canteen — Maestro Burger Pre-Order</title>
+    <meta
+      name="description"
+      content="Pre-order food from Maestro Burger at UC Canteen while in class and receive an automatic 5-digit queue number for pickup."
+    />
+    <meta name="theme-color" content="#12488A" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <meta name="apple-mobile-web-app-title" content="UC Canteen" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="icon" type="image/svg+xml" href="/icon.svg" />
+    <link rel="icon" href="/favicon.ico" />
+    <meta property="og:title" content="UC Canteen — Maestro Burger Pre-Order" />
+    <meta
+      property="og:description"
+      content="Pre-order food from Maestro Burger at UC Canteen while in class and receive an automatic 5-digit queue number for pickup."
+    />
+    <meta property="og:type" content="website" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;700;800&family=JetBrains+Mono:wght@500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="./style.css" />
+  </head>
+  <body>
+    <!-- Top Bar (3-Zone Header) -->
+    <header class="topbar">
+      <div class="container topbar-inner">
+        <!-- Zone 1: UC Reference Logo + Canteen -->
+        <a href="#top" class="brand-link">
+          <img
+            src="./assets/menu/uc-logo.png"
+            alt="UC logo"
+            class="uc-logo"
+            referrerpolicy="no-referrer"
+          />
+          <span class="brand-name">Canteen</span>
+        </a>
+
+        <!-- Zone 2: Navigation Links -->
+        <nav class="nav-links" aria-label="Primary navigation">
+          <a href="#menu">Menu</a>
+          <a href="#addons">Add-Ons</a>
+          <a href="#uc-soon">UC Soon!</a>
+          <a href="#feedback">Feedback</a>
+        </nav>
+
+        <!-- Zone 3: Order Tray Button -->
+        <button type="button" id="header-tray-btn" class="btn-uc">
+          Order Tray (<span id="header-tray-count" class="mono">0</span>)
+        </button>
+      </div>
+    </header>
+
+    <main>
+      <!-- Hero Section -->
+      <section id="top" class="container hero-section">
+        <div class="hero-grid">
+          <!-- Left Hero Copy -->
+          <div class="card hero-copy-card">
+            <div>
+              <div class="hero-kicker">
+                <img
+                  src="./assets/menu/uc-logo.png"
+                  alt="UC logo"
+                  class="uc-logo-small"
+                  referrerpolicy="no-referrer"
+                />
+                <span>Canteen · Stall 01: Maestro Burger · 5-Digit Queue Pickup</span>
+              </div>
+
+              <h1 class="hero-title">
+                Order from class. Claim when the bell rings.
+              </h1>
+
+              <p class="hero-desc">
+                Skip the break-time line at <strong>Maestro Burger</strong>. Pick your burger,
+                footlong, hotdog, or flavored fries while you are still in class—no login or
+                personal details needed—and get an instant <strong>5-digit queue number</strong> for
+                counter pickup or online QR payment.
+              </p>
+            </div>
+
+            <div class="hero-actions">
+              <a href="#menu" class="btn-primary">Order from Maestro Menu →</a>
+              <a href="#uc-soon" class="btn-secondary">UC Soon!</a>
+              <button type="button" id="install-app-btn" class="btn-install">
+                Install App
+              </button>
+            </div>
+          </div>
+
+          <!-- Right Centered Stall Logo Card -->
+          <div class="card stall-card">
+            <div class="stall-card-top">
+              <span>Active Stall Logo</span>
+              <span class="mono">Stall 01</span>
+            </div>
+
+            <div class="stall-logo-wrap">
+              <div class="stall-logo-circle">
+                <img
+                  src="./assets/menu/maestro-logo.png"
+                  alt="Maestro Burger circular logo"
+                  referrerpolicy="no-referrer"
+                />
+              </div>
+              <h2 class="stall-title">Maestro Burger</h2>
+              <p class="stall-slogan">“Unang Kagat Yummy Agad!”</p>
+            </div>
+
+            <div class="stall-facts">
+              <div>
+                <p class="fact-value mono">₱20–₱60</p>
+                <p class="fact-label">Menu Prices</p>
+              </div>
+              <div>
+                <p class="fact-value mono">₱10–₱15</p>
+                <p class="fact-label">Add-Ons</p>
+              </div>
+              <div>
+                <p class="fact-value mono">5-Digit</p>
+                <p class="fact-label">Queue Number</p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Menu & Order Tray Section -->
+      <section id="menu" class="container section-block">
+        <div class="section-header">
+          <div>
+            <p class="section-kicker">Maestro Menu · Simple Pre-Order</p>
+            <h2 class="section-title">Pick your food while in class</h2>
+          </div>
+
+          <div class="filter-controls">
+            <input
+              type="text"
+              id="menu-search"
+              class="text-input search-input"
+              placeholder="Search burger, fries..."
+              aria-label="Search menu items"
+            />
+            <div id="category-tabs" class="segmented-tabs" role="tablist" aria-label="Menu category filter">
+              <button type="button" class="tab-btn active" data-category="All">All</button>
+              <button type="button" class="tab-btn" data-category="Sandwiches">Sandwiches</button>
+              <button type="button" class="tab-btn" data-category="Hotdogs">Hotdogs</button>
+              <button type="button" class="tab-btn" data-category="Fries">Fries</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="workspace-grid">
+          <!-- Left: Menu Cards & Add-ons -->
+          <div class="menu-column">
+            <div id="menu-grid" class="menu-grid"></div>
+
+            <!-- Add-Ons Board -->
+            <div id="addons" class="card addons-box">
+              <div class="addons-header">
+                <div>
+                  <h3 class="addons-title">Maestro Add-Ons</h3>
+                  <p class="addons-subtitle">
+                    Click “Add-Ons” on any menu item above to include Cheese, Egg, or Ham.
+                  </p>
+                </div>
+                <span class="addons-note">Available for any order</span>
+              </div>
+              <div id="addons-grid" class="addons-grid"></div>
+            </div>
+          </div>
+
+          <!-- Right: Order Tray (Automatic 5-Digit Queue Number & Optional Online QR Pay) -->
+          <aside id="order-tray" class="card tray-card" aria-label="Order Tray">
+            <div class="tray-header">
+              <div>
+                <h3 class="tray-title">Your Order Tray</h3>
+                <p class="tray-subtitle">Automatic 5-digit queue number on checkout</p>
+              </div>
+              <button type="button" id="clear-cart-btn" class="text-btn hidden">Clear</button>
+            </div>
+
+            <!-- Latest Generated Queue Number Banner -->
+            <div id="order-success-banner" class="success-banner hidden">
+              <p class="success-heading">Order Confirmed · Maestro Burger</p>
+              <p class="success-body">
+                Your 5-Digit Queue Number is
+                <strong id="recent-queue-number" class="queue-badge mono"></strong>.
+              </p>
+              <button type="button" id="view-ticket-btn" class="success-link-btn">
+                View Queue Ticket →
+              </button>
+            </div>
+
+            <div id="cart-empty" class="empty-box">
+              <p class="empty-title">Your tray is empty</p>
+              <p class="empty-desc">
+                Click “Quick Add” or “Add-Ons” on any food item to start your order.
+              </p>
+            </div>
+
+            <ul id="cart-list" class="cart-list hidden"></ul>
+
+            <form id="order-form" class="tray-form">
+              <div class="form-group">
+                <label for="pickup-select">When will your class end?</label>
+                <select id="pickup-select" class="text-input"></select>
+              </div>
+
+              <div class="form-group">
+                <label>Payment Option</label>
+                <div class="pay-method-grid">
+                  <button type="button" id="tray-cash-btn" class="method-btn active">
+                    Pay at Counter
+                  </button>
+                  <button type="button" id="tray-online-btn" class="method-btn">
+                    Pay Online (QR)
+                  </button>
+                </div>
+              </div>
+
+              <!-- Online InstaPay QR Code Box -->
+              <div id="tray-qr-box" class="qr-box hidden">
+                <p class="qr-title">Scan InstaPay QR to Pay Online</p>
+                <div class="qr-image-wrap">
+                  <img
+                    src="./assets/aistudio/image_69df41ff.png"
+                    alt="InstaPay QR Code for online canteen payment"
+                    referrerpolicy="no-referrer"
+                  />
+                </div>
+                <p class="qr-caption">
+                  Amount to pay: <strong id="qr-amount-text" class="mono">₱0.00</strong> · Show
+                  payment screenshot with your 5-digit queue number at pickup.
+                </p>
+              </div>
+
+              <div class="form-group">
+                <label for="note-input">Note for Stall (Optional)</label>
+                <input
+                  type="text"
+                  id="note-input"
+                  class="text-input"
+                  maxlength="60"
+                  placeholder="e.g. Extra ketchup, no mayo"
+                />
+              </div>
+
+              <p id="form-error" class="error-text hidden" role="alert"></p>
+
+              <div class="tray-footer">
+                <div>
+                  <p id="cart-count-label" class="tray-count-label">Total (0 items)</p>
+                  <p id="cart-total" class="tray-total mono">₱0.00</p>
+                </div>
+                <button type="submit" class="btn-primary">Get Queue Number</button>
+              </div>
+            </form>
+          </aside>
+        </div>
+      </section>
+
+      <!-- UC Soon! Section -->
+      <section id="uc-soon" class="container section-block">
+        <div class="section-header">
+          <div>
+            <p class="section-kicker">Coming Soon to Campus</p>
+            <h2 class="section-title">UC Soon!</h2>
+          </div>
+          <p class="board-desc">More stalls joining our pre-order website soon.</p>
+        </div>
+
+        <div class="soon-grid">
+          <article class="card soon-card">
+            <p class="soon-kicker">Upcoming Store · School Essentials</p>
+            <h3 class="soon-title">AM School Supply</h3>
+            <p class="soon-desc">
+              Notebooks, pens, index cards, bond paper, and everyday class supplies you can reserve
+              before heading to your next subject.
+            </p>
+          </article>
+
+          <article class="card soon-card">
+            <p class="soon-kicker">Upcoming Stall · Drinks &amp; Brews</p>
+            <h3 class="soon-title">Coffy</h3>
+            <p class="soon-desc">
+              Iced coffee, brewed espresso, and refreshing drinks ready for quick pickup between
+              lectures.
+            </p>
+          </article>
+        </div>
+      </section>
+
+      <!-- Google Form Suggestions & Comments Section -->
+      <section id="feedback" class="container section-block">
+        <div class="card feedback-card">
+          <div class="feedback-content">
+            <h2 class="feedback-title">Have suggestions or comments?</h2>
+            <p class="feedback-desc">
+              Drop them in our Google Form so we can keep improving UC Canteen.
+            </p>
+          </div>
+          <a
+            href="https://forms.gle/SWxWjQaxHyQfiLkm8"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="btn-primary"
+          >
+            Drop Suggestions in Google Form →
+          </a>
+        </div>
+      </section>
+    </main>
+
+    <!-- Footer -->
+    <footer class="site-footer">
+      <div class="container footer-inner">
+        <div class="footer-brand">
+          <img
+            src="./assets/menu/uc-logo.png"
+            alt="UC logo"
+            class="uc-logo-small"
+            referrerpolicy="no-referrer"
+          />
+          <span>Canteen · Stall 01: Maestro Burger</span>
+        </div>
+        <p>Automatic 5-Digit Queue Pickup · No Personal Info Required</p>
+      </div>
+    </footer>
+
+    <!-- Mobile Sticky Tray Bar -->
+    <div id="mobile-tray-bar" class="mobile-tray-bar hidden">
+      <a href="#order-tray" class="mobile-tray-link">
+        <span id="mobile-tray-label">View Order Tray (0 items)</span>
+        <span id="mobile-tray-total" class="mono">₱0.00</span>
+      </a>
+    </div>
+
+    <!-- Offline Mode Indicator -->
+    <div id="offline-banner" class="offline-banner hidden" role="status">
+      Offline Mode — Cached menu is available.
+    </div>
+
+    <!-- Install App Guide Modal -->
+    <div id="install-guide-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="install-guide-title">
+      <div class="modal-box">
+        <div class="modal-header">
+          <div>
+            <p class="modal-kicker">UC Canteen App</p>
+            <h3 id="install-guide-title" class="modal-title">Add to Your Home Screen</h3>
+          </div>
+          <button type="button" id="close-install-modal" class="close-btn" aria-label="Close install instructions">✕</button>
+        </div>
+
+        <div class="modal-body">
+          <p id="install-guide-text" class="modal-desc"></p>
+          <div class="install-steps-box">
+            <p><strong>On iPhone / iPad (Safari):</strong> Tap the <strong>Share</strong> icon, then select <strong>Add to Home Screen</strong>.</p>
+            <p><strong>On Android / Desktop (Chrome or Edge):</strong> Open the browser menu (⋮) and click <strong>Install UC Canteen</strong> or <strong>Add to Home screen</strong>.</p>
+          </div>
+          <button type="button" id="confirm-close-install" class="btn-primary">Got It</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Customize / Flavor & Add-On Modal -->
+    <div id="addon-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="addon-modal-title">
+      <div class="modal-box">
+        <div class="modal-header">
+          <div>
+            <p id="addon-modal-kicker" class="modal-kicker"></p>
+            <h3 id="addon-modal-title" class="modal-title"></h3>
+          </div>
+          <button type="button" id="close-addon-modal" class="close-btn" aria-label="Close customize dialog">✕</button>
+        </div>
+
+        <div class="modal-body">
+          <div class="modal-preview">
+            <div class="modal-preview-img">
+              <img id="addon-modal-img" src="" alt="" referrerpolicy="no-referrer" />
+            </div>
+            <div>
+              <p id="addon-modal-desc" class="modal-desc"></p>
+              <p id="addon-modal-base" class="modal-base mono"></p>
+            </div>
+          </div>
+
+          <!-- Fries Flavor Selector (visible only for Fries items) -->
+          <div id="modal-flavor-group" class="form-group hidden">
+            <label for="modal-flavor-select">Choose Fries Flavor</label>
+            <select id="modal-flavor-select" class="text-input"></select>
+          </div>
+
+          <p class="modal-label">Optional Add-Ons</p>
+          <div id="addon-choices" class="addon-choices"></div>
+
+          <div class="modal-footer">
+            <div>
+              <p class="modal-total-label">Item Total</p>
+              <p id="addon-modal-total" class="modal-total mono">₱0.00</p>
+            </div>
+            <button type="button" id="confirm-addon-btn" class="btn-primary">+ Add to Tray</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Generated 5-Digit Queue Ticket Modal -->
+    <div id="queue-ticket-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="ticket-modal-title">
+      <div class="modal-box">
+        <div class="modal-header">
+          <div>
+            <p class="modal-kicker">Maestro Burger · Order Ticket</p>
+            <h3 id="ticket-modal-title" class="modal-title">Your Queue Number</h3>
+          </div>
+          <button type="button" id="close-ticket-modal" class="close-btn" aria-label="Close queue ticket">✕</button>
+        </div>
+
+        <div class="modal-body">
+          <div class="ticket-number-box">
+            <p class="ticket-label">Present this number at the stall</p>
+            <p id="ticket-queue-number" class="ticket-big-number mono">00000</p>
+            <p id="ticket-meta-text" class="ticket-meta"></p>
+          </div>
+
+          <ul id="ticket-items-list" class="ticket-items-list"></ul>
+
+          <div id="ticket-qr-section" class="qr-box hidden">
+            <p class="qr-title">Online Payment · Scan InstaPay QR</p>
+            <div class="qr-image-wrap">
+              <img
+                src="./assets/aistudio/image_69df41ff.png"
+                alt="InstaPay QR Code for online payment"
+                referrerpolicy="no-referrer"
+              />
+            </div>
+            <p class="qr-caption">
+              Show your payment receipt together with queue number
+              <strong id="ticket-qr-code-inline" class="mono"></strong>.
+            </p>
+          </div>
+
+          <div class="pay-due-box">
+            <span>Total Amount</span>
+            <strong id="ticket-total-amount" class="mono">₱0.00</strong>
+          </div>
+
+          <button type="button" id="done-ticket-btn" class="btn-primary">Done</button>
+        </div>
+      </div>
+    </div>
+
+    <script type="module" src="./script.js"></script>
+  </body>
+</html>
