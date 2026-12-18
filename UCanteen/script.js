@@ -1,12 +1,46 @@
 // ============================================================================
-// UC Canteen — Maestro Burger Pre-Order App
+// UC Canteen — Maestro Burger Pre-Order App (with Firebase Firestore Backend)
 // Written with simple JavaScript: arrays, strings, loops, and basic functions.
-// Automatic 5-digit queue numbers — no personal information or login needed!
+// Orders are saved in Firebase Firestore so everyone sees updates in real time!
 // ============================================================================
+
+import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.4.0/firebase-app.js';
+import {
+  getAuth,
+  GoogleAuthProvider,
+  onAuthStateChanged,
+  signInWithPopup,
+  signOut,
+} from 'https://www.gstatic.com/firebasejs/11.4.0/firebase-auth.js';
+import {
+  collection,
+  deleteDoc,
+  doc,
+  getDoc,
+  getDocFromServer,
+  getFirestore,
+  limit,
+  onSnapshot,
+  query,
+  serverTimestamp,
+  setDoc,
+  updateDoc,
+  where,
+} from 'https://www.gstatic.com/firebasejs/11.4.0/firebase-firestore.js';
 
 // 1. ARRAYS & STRINGS (Menu, Fries Flavors, Add-Ons, and Pickup Times)
 const CURRENCY = '₱';
-const QUEUE_STORAGE_KEY = 'uc_canteen_used_queues';
+const ORDERS_COLLECTION = 'orders';
+const STAFF_EMAIL = 'tokitoyui@gmail.com';
+
+const OperationType = {
+  CREATE: 'create',
+  UPDATE: 'update',
+  DELETE: 'delete',
+  LIST: 'list',
+  GET: 'get',
+  WRITE: 'write',
+};
 
 const menuItems = [
   {
@@ -89,14 +123,21 @@ const pickupTimes = [
 ];
 
 // 2. SIMPLE APP STATE VARIABLES
+let db = null;
+let auth = null;
+let googleProvider = null;
+let currentUser = null;
+let isStaffUser = false;
+let liveOrders = [];
+let unsubscribeOrders = null;
+
 let cart = [];
-let usedQueueNumbers = loadUsedQueues();
 let latestTicket = null;
 let selectedCategory = 'All';
 let menuSearchText = '';
 let selectedPaymentOption = 'Pay at Counter';
+let selectedQueueFilter = 'active';
 
-// Track chosen flavor per fries item card
 const chosenCardFlavors = {
   'maestro-fries-regular': 'BBQ',
   'maestro-fries-large': 'BBQ',
@@ -106,19 +147,173 @@ let activeModalItem = null;
 let chosenAddOnIds = [];
 let deferredInstallPrompt = null;
 
-// 3. BASIC HELPER FUNCTIONS (Numbers, Strings, and Arrays)
+// 3. FIREBASE SETUP & ERROR HELPER
 
-// Turn a number like 20 into a string like "₱20.00"
-function formatPeso(amount) {
-  return CURRENCY + amount.toFixed(2);
+function handleFirestoreError(error, operationType, path) {
+  const errInfo = {
+    error: error instanceof Error ? error.message : String(error),
+    authInfo: {
+      userId: auth && auth.currentUser ? auth.currentUser.uid : null,
+      email: auth && auth.currentUser ? auth.currentUser.email : null,
+      emailVerified: auth && auth.currentUser ? auth.currentUser.emailVerified : null,
+      isAnonymous: auth && auth.currentUser ? auth.currentUser.isAnonymous : null,
+      tenantId: auth && auth.currentUser ? auth.currentUser.tenantId : null,
+      providerInfo:
+        auth && auth.currentUser && Array.isArray(auth.currentUser.providerData)
+          ? auth.currentUser.providerData.map(function (provider) {
+              return {
+                providerId: provider.providerId,
+                email: provider.email,
+              };
+            })
+          : [],
+    },
+    operationType: operationType,
+    path: path,
+  };
+  console.error('Firestore Error: ', JSON.stringify(errInfo));
+  throw new Error(JSON.stringify(errInfo));
 }
 
-// Clean extra spaces in optional stall note string
+async function testConnection() {
+  try {
+    await getDocFromServer(doc(db, 'test', 'connection'));
+  } catch (error) {
+    if (error instanceof Error && error.message.includes('the client is offline')) {
+      console.error('Please check your Firebase configuration.');
+    }
+  }
+}
+
+async function initFirebase() {
+  try {
+    const response = await fetch('./firebase-applet-config.json');
+    if (!response.ok) {
+      throw new Error('Could not load firebase-applet-config.json');
+    }
+    const firebaseConfig = await response.json();
+
+    const app = initializeApp(firebaseConfig);
+    // IMPORTANT: Always pass firestoreDatabaseId from firebase-applet-config.json
+    db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
+    auth = getAuth(app);
+    googleProvider = new GoogleAuthProvider();
+
+    await testConnection();
+
+    // Listen for Staff Google Sign-In changes
+    onAuthStateChanged(auth, function (user) {
+      currentUser = user;
+      isStaffUser = Boolean(
+        user && user.emailVerified && user.email && user.email.toLowerCase() === STAFF_EMAIL
+      );
+      updateStaffUI();
+      renderLiveQueue();
+    });
+
+    // Listen to live Firestore orders in real time!
+    startLiveOrdersListener();
+  } catch (error) {
+    const grid = document.getElementById('live-queue-grid');
+    if (grid) {
+      grid.innerHTML =
+        '<div class="empty-box" style="grid-column: 1 / -1;">' +
+        '<p class="empty-title">Live queue is unavailable right now</p>' +
+        '<p class="empty-desc">Make sure firebase-applet-config.json is in the same folder and you are connected to the internet.</p>' +
+        '</div>';
+    }
+    console.error('Firebase init failed:', error);
+  }
+}
+
+function startLiveOrdersListener() {
+  if (!db) {
+    return;
+  }
+  if (unsubscribeOrders) {
+    unsubscribeOrders();
+  }
+
+  // Bounded query matching firestore.rules `allow list` check
+  const liveQuery = query(
+    collection(db, ORDERS_COLLECTION),
+    where('status', 'in', ['Preparing', 'Ready', 'Completed']),
+    limit(30)
+  );
+
+  unsubscribeOrders = onSnapshot(
+    liveQuery,
+    function (snapshot) {
+      const incomingOrders = [];
+      snapshot.forEach(function (docSnap) {
+        const data = docSnap.data();
+        incomingOrders.push({
+          id: docSnap.id,
+          queueNumber: data.queueNumber,
+          itemSummary: data.itemSummary,
+          itemCount: data.itemCount,
+          totalAmount: data.totalAmount,
+          pickupTime: data.pickupTime,
+          paymentOption: data.paymentOption,
+          note: data.note || '',
+          status: data.status,
+          createdAtMs:
+            data.createdAt && typeof data.createdAt.toMillis === 'function'
+              ? data.createdAt.toMillis()
+              : Date.now(),
+          createdAtText:
+            data.createdAt && typeof data.createdAt.toDate === 'function'
+              ? data.createdAt.toDate().toLocaleTimeString([], {
+                  hour: '2-digit',
+                  minute: '2-digit',
+                })
+              : 'Just now',
+        });
+      });
+
+      // Sort newest orders first using basic JS sort
+      incomingOrders.sort(function (a, b) {
+        return b.createdAtMs - a.createdAtMs;
+      });
+
+      liveOrders = incomingOrders;
+      const errBox = document.getElementById('queue-error-text');
+      if (errBox) {
+        errBox.classList.add('hidden');
+      }
+      renderLiveQueue();
+    },
+    function (error) {
+      const errBox = document.getElementById('queue-error-text');
+      if (errBox) {
+        errBox.textContent = 'Could not sync live queue from Firebase.';
+        errBox.classList.remove('hidden');
+      }
+      handleFirestoreError(error, OperationType.LIST, ORDERS_COLLECTION);
+    }
+  );
+}
+
+// 4. BASIC HELPER FUNCTIONS (Numbers, Strings, and Safety)
+
+function formatPeso(amount) {
+  return CURRENCY + Number(amount).toFixed(2);
+}
+
 function cleanText(text) {
   return text.trim().replace(/\s+/g, ' ');
 }
 
-// Find one food object inside the menuItems array by its id string
+// Escape text before placing it inside HTML so typed notes stay safe
+function escapeHtml(rawText) {
+  return String(rawText)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
 function findMenuItemById(itemId) {
   for (let i = 0; i < menuItems.length; i++) {
     if (menuItems[i].id === itemId) {
@@ -128,7 +323,6 @@ function findMenuItemById(itemId) {
   return null;
 }
 
-// Find one add-on object inside the addOns array by its id string
 function findAddOnById(addOnId) {
   for (let i = 0; i < addOns.length; i++) {
     if (addOns[i].id === addOnId) {
@@ -138,49 +332,25 @@ function findAddOnById(addOnId) {
   return null;
 }
 
-// Generate an automatic 5-digit queue number string (between 10000 and 99999)
-function generateFiveDigitQueueNumber() {
-  let queueNum = '';
-  let attempts = 0;
-
-  while (attempts < 50) {
-    const randomFiveDigits = Math.floor(10000 + Math.random() * 90000);
-    queueNum = String(randomFiveDigits);
-    if (!usedQueueNumbers.includes(queueNum)) {
-      usedQueueNumbers.push(queueNum);
-      saveUsedQueues();
-      return queueNum;
+// Generate an unused 5-digit queue number string (10000 to 99999)
+async function generateUniqueQueueNumber() {
+  for (let attempt = 0; attempt < 8; attempt++) {
+    const candidate = String(Math.floor(10000 + Math.random() * 90000));
+    if (!db) {
+      return candidate;
     }
-    attempts = attempts + 1;
+    try {
+      const existingSnap = await getDoc(doc(db, ORDERS_COLLECTION, candidate));
+      if (!existingSnap.exists()) {
+        return candidate;
+      }
+    } catch (error) {
+      handleFirestoreError(error, OperationType.GET, ORDERS_COLLECTION + '/' + candidate);
+    }
   }
-
   return String(Math.floor(10000 + Math.random() * 90000));
 }
 
-function loadUsedQueues() {
-  try {
-    const text = localStorage.getItem(QUEUE_STORAGE_KEY);
-    if (text) {
-      const parsed = JSON.parse(text);
-      if (Array.isArray(parsed)) {
-        return parsed;
-      }
-    }
-  } catch (err) {
-    // Ignore storage parse error
-  }
-  return [];
-}
-
-function saveUsedQueues() {
-  try {
-    localStorage.setItem(QUEUE_STORAGE_KEY, JSON.stringify(usedQueueNumbers));
-  } catch (err) {
-    // Ignore private browsing storage restrictions
-  }
-}
-
-// Build a clean string describing the chosen flavor and add-ons
 function formatItemOptions(flavorName, addOnNames) {
   const parts = [];
   if (flavorName) {
@@ -195,7 +365,24 @@ function formatItemOptions(flavorName, addOnNames) {
   return parts.join(' · ');
 }
 
-// Calculate total item count and total peso price in the cart array
+// Turn the cart array into one neat string (max 500 chars) for Firestore
+function buildItemSummaryString(cartItems) {
+  const lines = [];
+  for (let i = 0; i < cartItems.length; i++) {
+    const entry = cartItems[i];
+    const extras = [];
+    if (entry.flavor) {
+      extras.push(entry.flavor);
+    }
+    for (let j = 0; j < entry.addOnNames.length; j++) {
+      extras.push('+' + entry.addOnNames[j]);
+    }
+    const extraText = extras.length > 0 ? ' (' + extras.join(', ') + ')' : '';
+    lines.push(entry.quantity + 'x ' + entry.name + extraText);
+  }
+  return lines.join(', ').slice(0, 500);
+}
+
 function getCartTotals() {
   let totalItems = 0;
   let totalPrice = 0;
@@ -208,7 +395,7 @@ function getCartTotals() {
   return { totalItems: totalItems, totalPrice: totalPrice };
 }
 
-// 4. CART & QUEUE TICKET FUNCTIONS
+// 5. CART, ORDER SUBMIT & STAFF ACTIONS
 
 function addToCart(itemId, addOnIdList, flavorName, buttonElement) {
   const item = findMenuItemById(itemId);
@@ -277,12 +464,13 @@ function clearCart() {
   renderCart();
 }
 
-function placeOrder(event) {
+async function placeOrder(event) {
   event.preventDefault();
 
   const pickupSelect = document.getElementById('pickup-select');
   const noteInput = document.getElementById('note-input');
   const errorBox = document.getElementById('form-error');
+  const submitBtn = event.target.querySelector('button[type="submit"]');
 
   if (cart.length === 0) {
     errorBox.textContent = 'Please add at least one food item to your tray first.';
@@ -290,31 +478,153 @@ function placeOrder(event) {
     return;
   }
 
-  errorBox.classList.add('hidden');
+  if (!db) {
+    errorBox.textContent = 'Still connecting to Firebase. Please wait a second and try again.';
+    errorBox.classList.remove('hidden');
+    return;
+  }
 
   const totals = getCartTotals();
-  const queueNumber = generateFiveDigitQueueNumber();
-  const timeString = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  if (totals.totalItems > 50) {
+    errorBox.textContent = 'Maximum 50 items per single queue order.';
+    errorBox.classList.remove('hidden');
+    return;
+  }
 
-  latestTicket = {
-    queueNumber: queueNumber,
-    pickupTime: pickupSelect.value,
-    paymentOption: selectedPaymentOption,
-    note: cleanText(noteInput.value),
-    items: JSON.parse(JSON.stringify(cart)),
-    totalAmount: totals.totalPrice,
-    createdAt: timeString,
-  };
+  errorBox.classList.add('hidden');
+  submitBtn.disabled = true;
+  submitBtn.textContent = 'Saving Order...';
 
-  cart = [];
-  noteInput.value = '';
+  try {
+    const queueNumber = await generateUniqueQueueNumber();
+    const safeNote = cleanText(noteInput.value).slice(0, 80);
+    const itemSummary = buildItemSummaryString(cart);
+    const orderPath = ORDERS_COLLECTION + '/' + queueNumber;
 
-  document.getElementById('recent-queue-number').textContent = queueNumber;
-  document.getElementById('order-success-banner').classList.remove('hidden');
+    // Save the order document into Firebase Firestore!
+    try {
+      await setDoc(doc(db, ORDERS_COLLECTION, queueNumber), {
+        queueNumber: queueNumber,
+        itemSummary: itemSummary,
+        itemCount: totals.totalItems,
+        totalAmount: totals.totalPrice,
+        pickupTime: pickupSelect.value,
+        paymentOption: selectedPaymentOption,
+        note: safeNote,
+        status: 'Preparing',
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    } catch (writeErr) {
+      handleFirestoreError(writeErr, OperationType.CREATE, orderPath);
+    }
 
-  renderCart();
-  openQueueTicketModal();
+    const timeString = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    latestTicket = {
+      queueNumber: queueNumber,
+      pickupTime: pickupSelect.value,
+      paymentOption: selectedPaymentOption,
+      note: safeNote,
+      items: JSON.parse(JSON.stringify(cart)),
+      totalAmount: totals.totalPrice,
+      createdAt: timeString,
+    };
+
+    cart = [];
+    noteInput.value = '';
+
+    document.getElementById('recent-queue-number').textContent = queueNumber;
+    document.getElementById('order-success-banner').classList.remove('hidden');
+
+    renderCart();
+    openQueueTicketModal();
+  } catch (err) {
+    errorBox.textContent = 'Could not send order to Firebase. Please check your connection.';
+    errorBox.classList.remove('hidden');
+  } finally {
+    submitBtn.disabled = false;
+    submitBtn.textContent = 'Get Queue Number';
+  }
 }
+
+async function updateOrderStatus(queueNumber, newStatus) {
+  if (!db || !isStaffUser) {
+    return;
+  }
+  const orderPath = ORDERS_COLLECTION + '/' + queueNumber;
+  try {
+    await updateDoc(doc(db, ORDERS_COLLECTION, queueNumber), {
+      status: newStatus,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    const errBox = document.getElementById('queue-error-text');
+    errBox.textContent = 'Could not update order status. Make sure you are signed in as staff.';
+    errBox.classList.remove('hidden');
+    handleFirestoreError(error, OperationType.UPDATE, orderPath);
+  }
+}
+
+async function removeOrder(queueNumber) {
+  if (!db || !isStaffUser) {
+    return;
+  }
+  const orderPath = ORDERS_COLLECTION + '/' + queueNumber;
+  try {
+    await deleteDoc(doc(db, ORDERS_COLLECTION, queueNumber));
+  } catch (error) {
+    const errBox = document.getElementById('queue-error-text');
+    errBox.textContent = 'Could not remove order.';
+    errBox.classList.remove('hidden');
+    handleFirestoreError(error, OperationType.DELETE, orderPath);
+  }
+}
+
+async function signInStaff() {
+  if (!auth || !googleProvider) {
+    return;
+  }
+  try {
+    await signInWithPopup(auth, googleProvider);
+  } catch (error) {
+    const errBox = document.getElementById('queue-error-text');
+    errBox.textContent = 'Staff sign-in was cancelled or blocked.';
+    errBox.classList.remove('hidden');
+  }
+}
+
+async function signOutStaff() {
+  if (!auth) {
+    return;
+  }
+  await signOut(auth);
+}
+
+function updateStaffUI() {
+  const statusEl = document.getElementById('staff-status-text');
+  const signInBtn = document.getElementById('staff-signin-btn');
+  const signOutBtn = document.getElementById('staff-signout-btn');
+
+  if (!statusEl || !signInBtn || !signOutBtn) {
+    return;
+  }
+
+  if (currentUser) {
+    statusEl.textContent = isStaffUser
+      ? 'Staff: ' + currentUser.email
+      : 'Signed in: ' + currentUser.email + ' (View Only)';
+    statusEl.classList.remove('hidden');
+    signInBtn.classList.add('hidden');
+    signOutBtn.classList.remove('hidden');
+  } else {
+    statusEl.textContent = '';
+    statusEl.classList.add('hidden');
+    signInBtn.classList.remove('hidden');
+    signOutBtn.classList.add('hidden');
+  }
+}
+
+// 6. QUEUE TICKET MODAL
 
 function openQueueTicketModal() {
   if (!latestTicket) {
@@ -335,8 +645,8 @@ function openQueueTicketModal() {
     li.className = 'ticket-item-row';
     li.innerHTML =
       '<div>' +
-      '  <strong>' + item.quantity + '× ' + item.name + '</strong>' +
-      '  <p class="cart-item-addons">' + formatItemOptions(item.flavor, item.addOnNames) + '</p>' +
+      '  <strong>' + item.quantity + '× ' + escapeHtml(item.name) + '</strong>' +
+      '  <p class="cart-item-addons">' + escapeHtml(formatItemOptions(item.flavor, item.addOnNames)) + '</p>' +
       '</div>' +
       '<span class="mono">' + formatPeso(item.unitPrice * item.quantity) + '</span>';
     list.appendChild(li);
@@ -357,7 +667,7 @@ function closeQueueTicketModal() {
   document.getElementById('queue-ticket-modal').classList.add('hidden');
 }
 
-// 5. RENDER FUNCTIONS (Updating HTML from our Arrays)
+// 7. RENDER FUNCTIONS (Updating HTML from our Arrays)
 
 function renderPickupOptions() {
   const select = document.getElementById('pickup-select');
@@ -424,7 +734,8 @@ function renderMenu() {
       const activeFlavor = chosenCardFlavors[item.id] || 'BBQ';
       for (let f = 0; f < friesFlavors.length; f++) {
         const isSel = friesFlavors[f] === activeFlavor ? ' selected' : '';
-        optionsHtml += '<option value="' + friesFlavors[f] + '"' + isSel + '>' + friesFlavors[f] + '</option>';
+        optionsHtml +=
+          '<option value="' + friesFlavors[f] + '"' + isSel + '>' + friesFlavors[f] + '</option>';
       }
       flavorHtml =
         '<div class="fries-flavor-box">' +
@@ -546,8 +857,8 @@ function renderCart() {
     li.innerHTML =
       '<div class="cart-item-top">' +
       '  <div>' +
-      '    <p class="cart-item-name">' + entry.name + '</p>' +
-      '    <p class="cart-item-addons">' + formatItemOptions(entry.flavor, entry.addOnNames) + '</p>' +
+      '    <p class="cart-item-name">' + escapeHtml(entry.name) + '</p>' +
+      '    <p class="cart-item-addons">' + escapeHtml(formatItemOptions(entry.flavor, entry.addOnNames)) + '</p>' +
       '  </div>' +
       '  <strong class="mono">' + formatPeso(entry.unitPrice * entry.quantity) + '</strong>' +
       '</div>' +
@@ -573,6 +884,128 @@ function renderCart() {
   }
 }
 
+function renderLiveQueue() {
+  const grid = document.getElementById('live-queue-grid');
+  const countText = document.getElementById('live-queue-count');
+  if (!grid || !countText) {
+    return;
+  }
+  grid.innerHTML = '';
+
+  const shownOrders = [];
+  for (let i = 0; i < liveOrders.length; i++) {
+    const ord = liveOrders[i];
+    if (selectedQueueFilter === 'active' && ord.status !== 'Completed') {
+      shownOrders.push(ord);
+    } else if (selectedQueueFilter === 'completed' && ord.status === 'Completed') {
+      shownOrders.push(ord);
+    }
+  }
+
+  countText.textContent =
+    shownOrders.length + (shownOrders.length === 1 ? ' order' : ' orders');
+
+  if (shownOrders.length === 0) {
+    grid.innerHTML =
+      '<div class="empty-box" style="grid-column: 1 / -1;">' +
+      '<p class="empty-title">' +
+      (selectedQueueFilter === 'active'
+        ? 'No active orders in the queue yet'
+        : 'No completed orders yet') +
+      '</p>' +
+      '<p class="empty-desc">' +
+      (selectedQueueFilter === 'active'
+        ? 'Place an order above to watch your 5-digit queue number appear here instantly!'
+        : 'Orders marked as Completed by staff will show here.') +
+      '</p>' +
+      '</div>';
+    return;
+  }
+
+  for (let i = 0; i < shownOrders.length; i++) {
+    const ord = shownOrders[i];
+    const card = document.createElement('article');
+    card.className = 'live-order-card';
+
+    let statusClass = 'live-status-preparing';
+    if (ord.status === 'Ready') {
+      statusClass = 'live-status-ready';
+    } else if (ord.status === 'Completed') {
+      statusClass = 'live-status-completed';
+    }
+
+    let staffButtonsHtml = '';
+    if (isStaffUser) {
+      staffButtonsHtml = '<div class="staff-action-row">';
+      if (ord.status === 'Preparing') {
+        staffButtonsHtml +=
+          '<button type="button" class="btn-staff-ready" data-code="' +
+          escapeHtml(ord.queueNumber) +
+          '">Mark Ready</button>';
+      }
+      if (ord.status === 'Preparing' || ord.status === 'Ready') {
+        staffButtonsHtml +=
+          '<button type="button" class="btn-staff-complete" data-code="' +
+          escapeHtml(ord.queueNumber) +
+          '">Complete</button>';
+      }
+      staffButtonsHtml +=
+        '<button type="button" class="btn-staff-delete" data-code="' +
+        escapeHtml(ord.queueNumber) +
+        '">Remove</button></div>';
+    }
+
+    const noteHtml = ord.note
+      ? '<p class="live-order-note">Note: ' + escapeHtml(ord.note) + '</p>'
+      : '';
+
+    card.innerHTML =
+      '<div>' +
+      '  <div class="live-order-top">' +
+      '    <span class="live-order-code mono">#' + escapeHtml(ord.queueNumber) + '</span>' +
+      '    <span class="live-status-text ' + statusClass + '">' + escapeHtml(ord.status) + '</span>' +
+      '  </div>' +
+      '  <p class="live-order-items" style="margin-top:12px;">' + escapeHtml(ord.itemSummary) + '</p>' +
+      '  <p class="live-order-meta">' +
+      escapeHtml(ord.pickupTime) + ' · ' + escapeHtml(ord.paymentOption) + ' · ' + escapeHtml(ord.createdAtText) +
+      '  </p>' +
+      noteHtml +
+      '</div>' +
+      '<div class="live-order-footer">' +
+      '  <div class="live-order-total-row">' +
+      '    <span>' + ord.itemCount + (ord.itemCount === 1 ? ' item' : ' items') + '</span>' +
+      '    <strong class="mono">' + formatPeso(ord.totalAmount) + '</strong>' +
+      '  </div>' +
+      staffButtonsHtml +
+      '</div>';
+
+    grid.appendChild(card);
+  }
+
+  if (isStaffUser) {
+    const readyBtns = grid.querySelectorAll('.btn-staff-ready');
+    for (let i = 0; i < readyBtns.length; i++) {
+      readyBtns[i].addEventListener('click', function () {
+        updateOrderStatus(this.getAttribute('data-code'), 'Ready');
+      });
+    }
+
+    const completeBtns = grid.querySelectorAll('.btn-staff-complete');
+    for (let i = 0; i < completeBtns.length; i++) {
+      completeBtns[i].addEventListener('click', function () {
+        updateOrderStatus(this.getAttribute('data-code'), 'Completed');
+      });
+    }
+
+    const deleteBtns = grid.querySelectorAll('.btn-staff-delete');
+    for (let i = 0; i < deleteBtns.length; i++) {
+      deleteBtns[i].addEventListener('click', function () {
+        removeOrder(this.getAttribute('data-code'));
+      });
+    }
+  }
+}
+
 function updatePaymentOptionUI() {
   const cashBtn = document.getElementById('tray-cash-btn');
   const onlineBtn = document.getElementById('tray-online-btn');
@@ -589,7 +1022,7 @@ function updatePaymentOptionUI() {
   }
 }
 
-// 6. ADD-ONS & FLAVOR MODAL FUNCTIONS
+// 8. ADD-ONS & FLAVOR MODAL FUNCTIONS
 
 function openAddOnModal(itemId) {
   const item = findMenuItemById(itemId);
@@ -671,9 +1104,48 @@ function closeAddOnModal() {
   document.getElementById('addon-modal').classList.add('hidden');
 }
 
-// 7. PWA APP INSTALL & OFFLINE STATUS FUNCTIONS
+// 9. PWA APP INSTALL & OFFLINE STATUS FUNCTIONS
+
+function cleanupStaleDevServiceWorker() {
+  if (!('serviceWorker' in navigator)) {
+    return;
+  }
+
+  navigator.serviceWorker.getRegistrations().then(async function (registrations) {
+    let removedDevSw = false;
+
+    for (let i = 0; i < registrations.length; i++) {
+      const reg = registrations[i];
+      const scriptUrl =
+        (reg.active && reg.active.scriptURL) ||
+        (reg.waiting && reg.waiting.scriptURL) ||
+        (reg.installing && reg.installing.scriptURL) ||
+        '';
+      if (scriptUrl.includes('dev-sw.js')) {
+        await reg.unregister();
+        removedDevSw = true;
+      }
+    }
+
+    if (removedDevSw && 'caches' in window) {
+      const cacheNames = await caches.keys();
+      for (let i = 0; i < cacheNames.length; i++) {
+        if (cacheNames[i].includes('workbox-precache')) {
+          await caches.delete(cacheNames[i]);
+        }
+      }
+      if (!sessionStorage.getItem('dev_sw_cleaned')) {
+        sessionStorage.setItem('dev_sw_cleaned', '1');
+        window.location.reload();
+      }
+    }
+  }).catch(function () {
+    // Ignore service worker cleanup errors
+  });
+}
 
 function setupPWAInstallAndOffline() {
+  cleanupStaleDevServiceWorker();
   const installBtn = document.getElementById('install-app-btn');
   const installModal = document.getElementById('install-guide-modal');
   const guideText = document.getElementById('install-guide-text');
@@ -749,7 +1221,7 @@ function setupPWAInstallAndOffline() {
   window.addEventListener('offline', updateOnlineNotice);
 }
 
-// 8. START THE APP WHEN PAGE LOADS
+// 10. START THE APP WHEN PAGE LOADS
 
 function setupEventListeners() {
   document.getElementById('header-tray-btn').addEventListener('click', function () {
@@ -759,6 +1231,15 @@ function setupEventListeners() {
   document.getElementById('clear-cart-btn').addEventListener('click', clearCart);
   document.getElementById('order-form').addEventListener('submit', placeOrder);
   document.getElementById('view-ticket-btn').addEventListener('click', openQueueTicketModal);
+
+  const staffSignInBtn = document.getElementById('staff-signin-btn');
+  if (staffSignInBtn) {
+    staffSignInBtn.addEventListener('click', signInStaff);
+  }
+  const staffSignOutBtn = document.getElementById('staff-signout-btn');
+  if (staffSignOutBtn) {
+    staffSignOutBtn.addEventListener('click', signOutStaff);
+  }
 
   document.getElementById('tray-cash-btn').addEventListener('click', function () {
     selectedPaymentOption = 'Pay at Counter';
@@ -787,6 +1268,18 @@ function setupEventListeners() {
     });
   }
 
+  const queueTabs = document.querySelectorAll('#queue-filter-tabs .tab-btn');
+  for (let i = 0; i < queueTabs.length; i++) {
+    queueTabs[i].addEventListener('click', function () {
+      for (let j = 0; j < queueTabs.length; j++) {
+        queueTabs[j].classList.remove('active');
+      }
+      this.classList.add('active');
+      selectedQueueFilter = this.getAttribute('data-filter');
+      renderLiveQueue();
+    });
+  }
+
   document.getElementById('close-addon-modal').addEventListener('click', closeAddOnModal);
   document.getElementById('confirm-addon-btn').addEventListener('click', function () {
     if (activeModalItem) {
@@ -810,3 +1303,4 @@ renderCart();
 updatePaymentOptionUI();
 setupEventListeners();
 setupPWAInstallAndOffline();
+initFirebase();

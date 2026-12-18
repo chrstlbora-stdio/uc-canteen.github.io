@@ -1,0 +1,173 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // 1. Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // 2. Primitive Helpers
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string &&
+        id.size() >= 1 &&
+        id.size() <= 128 &&
+        id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidQueueNumber(q) {
+      return q is string &&
+        q.size() == 5 &&
+        q.matches('^[0-9]{5}$');
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    // Stall staff / admin check (verified email match OR trusted /admins/{uid} doc)
+    function isAdmin() {
+      return isVerifiedUser() && (
+        request.auth.token.email == 'tokitoyui@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    // 3. Validation Blueprint for Orders (Anti-Update-Gap)
+    function isValidOrder(data) {
+      return data.keys().hasAll([
+        'queueNumber',
+        'itemSummary',
+        'itemCount',
+        'totalAmount',
+        'pickupTime',
+        'paymentOption',
+        'note',
+        'status',
+        'createdAt',
+        'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'queueNumber',
+        'itemSummary',
+        'itemCount',
+        'totalAmount',
+        'pickupTime',
+        'paymentOption',
+        'note',
+        'status',
+        'createdAt',
+        'updatedAt'
+      ]) &&
+      isValidQueueNumber(data.queueNumber) &&
+      data.itemSummary is string &&
+      data.itemSummary.size() >= 1 &&
+      data.itemSummary.size() <= 500 &&
+      data.itemCount is int &&
+      data.itemCount >= 1 &&
+      data.itemCount <= 50 &&
+      data.totalAmount is number &&
+      data.totalAmount >= 1 &&
+      data.totalAmount <= 50000 &&
+      data.pickupTime is string &&
+      data.pickupTime.size() >= 1 &&
+      data.pickupTime.size() <= 40 &&
+      data.pickupTime in [
+        'After Current Class',
+        'Morning Break (10:30 AM)',
+        'Lunch Break (12:00 PM)',
+        'Afternoon Break (3:00 PM)',
+        'Dismissal (4:30 PM)'
+      ] &&
+      data.paymentOption is string &&
+      data.paymentOption.size() >= 1 &&
+      data.paymentOption.size() <= 20 &&
+      data.paymentOption in [
+        'Pay at Counter',
+        'Pay Online (QR)'
+      ] &&
+      data.note is string &&
+      data.note.size() <= 80 &&
+      data.status is string &&
+      data.status.size() >= 1 &&
+      data.status.size() <= 15 &&
+      data.status in [
+        'Preparing',
+        'Ready',
+        'Completed'
+      ] &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isMarkReadyAction() {
+      return existing().status == 'Preparing' &&
+        incoming().status == 'Ready';
+    }
+
+    function isCompleteAction() {
+      return (existing().status == 'Preparing' || existing().status == 'Ready') &&
+        incoming().status == 'Completed';
+    }
+
+    // 4. Orders Collection (Anonymous 5-Digit Queue — Zero PII)
+    match /orders/{orderId} {
+      // Single order status lookup by 5-digit queue number (no personal info stored)
+      allow get: if isValidId(orderId) &&
+        isValidQueueNumber(orderId);
+
+      // Public live queue board showing only valid anonymous queue entries
+      allow list: if existing().status in ['Preparing', 'Ready', 'Completed'];
+
+      // Anyone in class can submit an order without logging in
+      allow create: if isValidId(orderId) &&
+        isValidQueueNumber(orderId) &&
+        isValidOrder(incoming()) &&
+        incoming().queueNumber == orderId &&
+        incoming().status == 'Preparing' &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      // Only verified stall staff can advance status (Preparing -> Ready -> Completed)
+      allow update: if isValidId(orderId) &&
+        isAdmin() &&
+        isValidOrder(incoming()) &&
+        existing().status != 'Completed' &&
+        incoming().queueNumber == existing().queueNumber &&
+        incoming().itemSummary == existing().itemSummary &&
+        incoming().itemCount == existing().itemCount &&
+        incoming().totalAmount == existing().totalAmount &&
+        incoming().pickupTime == existing().pickupTime &&
+        incoming().paymentOption == existing().paymentOption &&
+        incoming().note == existing().note &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']) &&
+        (isMarkReadyAction() || isCompleteAction());
+
+      // Only verified stall staff can delete old/completed orders
+      allow delete: if isValidId(orderId) && isAdmin();
+    }
+
+    // 5. Admins Lookup Collection (Read-only from client; manage in Firebase Console)
+    match /admins/{adminId} {
+      allow get: if isValidId(adminId) &&
+        isVerifiedUser() &&
+        (request.auth.uid == adminId || isAdmin());
+      allow list: if false;
+      allow write: if false;
+    }
+  }
+}

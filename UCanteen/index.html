@@ -49,7 +49,7 @@
         <!-- Zone 2: Navigation Links -->
         <nav class="nav-links" aria-label="Primary navigation">
           <a href="#menu">Menu</a>
-          <a href="#addons">Add-Ons</a>
+          <a href="#live-queue">Live Queue</a>
           <a href="#uc-soon">UC Soon!</a>
           <a href="#feedback">Feedback</a>
         </nav>
@@ -268,6 +268,48 @@
               </div>
             </form>
           </aside>
+        </div>
+      </section>
+
+      <!-- Live Stall Queue Section (Powered by Firebase Firestore) -->
+      <section id="live-queue" class="container section-block">
+        <div class="card live-queue-card">
+          <div class="section-header live-queue-header">
+            <div>
+              <p class="section-kicker">Real-Time Firebase Database · Maestro Burger</p>
+              <h2 class="section-title">Live Stall Queue</h2>
+              <p class="board-desc">
+                Orders appear here instantly from everyone's phones without refreshing.
+              </p>
+            </div>
+
+            <div class="staff-controls">
+              <span id="staff-status-text" class="staff-email hidden"></span>
+              <button type="button" id="staff-signin-btn" class="btn-secondary">
+                Staff Sign In
+              </button>
+              <button type="button" id="staff-signout-btn" class="btn-install hidden">
+                Sign Out
+              </button>
+            </div>
+          </div>
+
+          <div class="queue-toolbar">
+            <div id="queue-filter-tabs" class="segmented-tabs" role="tablist" aria-label="Filter queue orders">
+              <button type="button" class="tab-btn active" data-filter="active">Active Orders</button>
+              <button type="button" class="tab-btn" data-filter="completed">Completed</button>
+            </div>
+            <p id="live-queue-count" class="orders-count mono">0 orders</p>
+          </div>
+
+          <p id="queue-error-text" class="error-text hidden" role="alert"></p>
+
+          <div id="live-queue-grid" class="live-queue-grid">
+            <div class="empty-box" style="grid-column: 1 / -1;">
+              <p class="empty-title">Connecting to live queue...</p>
+              <p class="empty-desc">Waiting for orders from Maestro Burger.</p>
+            </div>
+          </div>
         </div>
       </section>
 

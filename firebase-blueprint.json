@@ -1,0 +1,121 @@
+{
+  "entities": {
+    "Order": {
+      "title": "Order",
+      "description": "An anonymous canteen food pre-order identified only by an automatic 5-digit queue number (no personal information).",
+      "type": "object",
+      "properties": {
+        "queueNumber": {
+          "type": "string",
+          "pattern": "^[0-9]{5}$",
+          "minLength": 5,
+          "maxLength": 5,
+          "description": "Automatic 5-digit queue number matching the document ID."
+        },
+        "itemSummary": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500,
+          "description": "Readable summary of ordered foods, flavors, and add-ons."
+        },
+        "itemCount": {
+          "type": "integer",
+          "description": "Total number of food items in the order (1 to 50)."
+        },
+        "totalAmount": {
+          "type": "number",
+          "description": "Total price in Philippine Pesos (1 to 50000)."
+        },
+        "pickupTime": {
+          "type": "string",
+          "enum": [
+            "After Current Class",
+            "Morning Break (10:30 AM)",
+            "Lunch Break (12:00 PM)",
+            "Afternoon Break (3:00 PM)",
+            "Dismissal (4:30 PM)"
+          ],
+          "maxLength": 40,
+          "description": "Selected class dismissal or pickup time."
+        },
+        "paymentOption": {
+          "type": "string",
+          "enum": [
+            "Pay at Counter",
+            "Pay Online (QR)"
+          ],
+          "maxLength": 20,
+          "description": "Whether the student pays at the counter or via InstaPay QR."
+        },
+        "note": {
+          "type": "string",
+          "maxLength": 80,
+          "description": "Optional short food preparation note (no personal info)."
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "Preparing",
+            "Ready",
+            "Completed"
+          ],
+          "maxLength": 15,
+          "description": "Live order preparation status managed by Maestro Burger staff."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the order was placed."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the latest status update."
+        }
+      },
+      "required": [
+        "queueNumber",
+        "itemSummary",
+        "itemCount",
+        "totalAmount",
+        "pickupTime",
+        "paymentOption",
+        "note",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AdminUser": {
+      "title": "AdminUser",
+      "description": "Optional trusted stall staff UID list for managing order statuses.",
+      "type": "object",
+      "properties": {
+        "role": {
+          "type": "string",
+          "enum": [
+            "staff"
+          ],
+          "maxLength": 10
+        }
+      },
+      "required": [
+        "role"
+      ]
+    }
+  },
+  "firestore": {
+    "/orders/{orderId}": {
+      "schema": {
+        "$ref": "#/entities/Order"
+      },
+      "description": "Shared cloud folder of anonymous 5-digit canteen pre-orders for Maestro Burger."
+    },
+    "/admins/{adminId}": {
+      "schema": {
+        "$ref": "#/entities/AdminUser"
+      },
+      "description": "Lookup collection marking verified staff UIDs allowed to manage orders."
+    }
+  }
+}

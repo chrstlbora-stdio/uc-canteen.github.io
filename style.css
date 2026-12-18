@@ -915,6 +915,186 @@ h3 {
   font-weight: 700;
 }
 
+/* Live Stall Queue (Firebase Real-Time View) */
+.live-queue-card {
+  padding: 24px;
+}
+
+.live-queue-header {
+  padding-bottom: 18px;
+}
+
+.staff-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.staff-email {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--uc-blue);
+}
+
+.queue-toolbar {
+  margin-top: 18px;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+
+.orders-count {
+  font-size: 0.78rem;
+  color: var(--text-muted);
+}
+
+.live-queue-grid {
+  margin-top: 18px;
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 16px;
+}
+
+.live-order-card {
+  background-color: var(--bg-page);
+  border: 1px solid var(--border-light);
+  border-radius: 14px;
+  padding: 18px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.live-order-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--border-light);
+}
+
+.live-order-code {
+  font-size: 1.35rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  color: var(--uc-blue);
+}
+
+.live-status-text {
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+
+.live-status-preparing {
+  color: #b45309;
+}
+
+.live-status-ready {
+  color: var(--maestro-orange);
+}
+
+.live-status-completed {
+  color: #047857;
+}
+
+.live-order-items {
+  font-size: 0.88rem;
+  font-weight: 600;
+  color: var(--text-main);
+  line-height: 1.45;
+}
+
+.live-order-meta {
+  margin-top: 6px;
+  font-size: 0.76rem;
+  color: var(--text-muted);
+}
+
+.live-order-note {
+  margin-top: 8px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background-color: #ffffff;
+  border: 1px solid var(--border-light);
+  font-size: 0.76rem;
+  color: var(--text-muted);
+}
+
+.live-order-footer {
+  padding-top: 10px;
+  border-top: 1px solid var(--border-light);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.live-order-total-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 0.82rem;
+  color: var(--text-muted);
+}
+
+.live-order-total-row strong {
+  font-size: 1.05rem;
+  color: var(--text-main);
+}
+
+.staff-action-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.btn-staff-ready,
+.btn-staff-complete,
+.btn-staff-delete {
+  flex: 1;
+  padding: 8px 10px;
+  font-family: inherit;
+  font-size: 0.76rem;
+  font-weight: 600;
+  border-radius: 8px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.btn-staff-ready {
+  background-color: var(--maestro-orange);
+  color: #ffffff;
+  border: none;
+}
+
+.btn-staff-ready:hover {
+  background-color: var(--maestro-orange-dark);
+}
+
+.btn-staff-complete {
+  background-color: #059669;
+  color: #ffffff;
+  border: none;
+}
+
+.btn-staff-complete:hover {
+  background-color: #047857;
+}
+
+.btn-staff-delete {
+  flex: 0 0 auto;
+  background-color: #ffffff;
+  color: #dc2626;
+  border: 1px solid #fecaca;
+}
+
+.btn-staff-delete:hover {
+  background-color: #fef2f2;
+}
+
 /* UC Soon! Section */
 .soon-grid {
   margin-top: 24px;
@@ -1290,6 +1470,9 @@ h3 {
   .addons-grid {
     grid-template-columns: repeat(3, 1fr);
   }
+  .live-queue-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
   .soon-grid {
     grid-template-columns: repeat(2, 1fr);
   }
@@ -1323,6 +1506,9 @@ h3 {
   .tray-card {
     position: sticky;
     top: 88px;
+  }
+  .live-queue-grid {
+    grid-template-columns: repeat(3, 1fr);
   }
   .site-footer {
     padding-bottom: 24px;
