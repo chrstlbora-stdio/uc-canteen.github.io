@@ -14,31 +14,31 @@ export default defineConfig(() => {
         registerType: 'autoUpdate',
         includeAssets: ['favicon.ico', 'apple-touch-icon.png', 'icon.svg'],
         manifest: {
-          id: '/',
+          id: './',
           name: 'UC Canteen — Maestro Burger',
           short_name: 'UC Canteen',
           description:
-            'Pre-order food from Maestro Burger at UC Canteen while in class, then claim and pay with your nickname when class ends.',
+            'Pre-order food from Maestro Burger at UC Canteen while in class and receive an automatic 5-digit queue number for pickup.',
           theme_color: '#12488A',
           background_color: '#FAF9F6',
           display: 'standalone',
-          start_url: '/',
-          scope: '/',
+          start_url: './',
+          scope: './',
           icons: [
             {
-              src: '/pwa-192x192.png',
+              src: './pwa-192x192.png',
               sizes: '192x192',
               type: 'image/png',
               purpose: 'any',
             },
             {
-              src: '/pwa-512x512.png',
+              src: './pwa-512x512.png',
               sizes: '512x512',
               type: 'image/png',
               purpose: 'any',
             },
             {
-              src: '/pwa-maskable-512x512.png',
+              src: './pwa-maskable-512x512.png',
               sizes: '512x512',
               type: 'image/png',
               purpose: 'maskable',
@@ -82,6 +82,19 @@ export default defineConfig(() => {
           enabled: false,
         },
       }),
+      {
+        name: 'dedupe-pwa-manifest-for-build',
+        apply: 'build',
+        transformIndexHtml: {
+          order: 'pre',
+          handler(html: string): string {
+            return html.replace(
+              /\s*<link\s+rel="manifest"\s+href="\.\/manifest\.webmanifest"\s*\/?>/i,
+              ''
+            );
+          },
+        },
+      },
       // Copies src/assets into dist/ so root-relative URLs like
       // "/src/assets/images/..." (e.g. generate_image output) still resolve
       // in production builds. Do not remove.

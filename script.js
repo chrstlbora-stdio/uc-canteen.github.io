@@ -1,15 +1,11 @@
-// ============================================================================
-// UC Canteen — Maestro Burger Pre-Order App (with Firebase Firestore Backend)
-// Written with simple JavaScript: arrays, strings, loops, and basic functions.
-// Orders are saved in Firebase Firestore so everyone sees updates in real time!
-// ============================================================================
-
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.4.0/firebase-app.js';
 import {
   getAuth,
+  getRedirectResult,
   GoogleAuthProvider,
   onAuthStateChanged,
   signInWithPopup,
+  signInWithRedirect,
   signOut,
 } from 'https://www.gstatic.com/firebasejs/11.4.0/firebase-auth.js';
 import {
@@ -201,12 +197,22 @@ async function initFirebase() {
 
     await testConnection();
 
+    // Complete redirect sign-in if popup was blocked and redirected instead
+    try {
+      await getRedirectResult(auth);
+    } catch (redirectError) {
+      showQueueError(getStaffSignInErrorMessage(redirectError));
+    }
+
     // Listen for Staff Google Sign-In changes
     onAuthStateChanged(auth, function (user) {
       currentUser = user;
       isStaffUser = Boolean(
         user && user.emailVerified && user.email && user.email.toLowerCase() === STAFF_EMAIL
       );
+      if (user) {
+        clearQueueError();
+      }
       updateStaffUI();
       renderLiveQueue();
     });
@@ -580,16 +586,70 @@ async function removeOrder(queueNumber) {
   }
 }
 
-async function signInStaff() {
-  if (!auth || !googleProvider) {
+function showQueueError(message) {
+  const errBox = document.getElementById('queue-error-text');
+  if (!errBox) {
     return;
   }
+  errBox.textContent = message;
+  errBox.classList.remove('hidden');
+}
+
+function clearQueueError() {
+  const errBox = document.getElementById('queue-error-text');
+  if (!errBox) {
+    return;
+  }
+  errBox.textContent = '';
+  errBox.classList.add('hidden');
+}
+
+function getStaffSignInErrorMessage(error) {
+  const code = error && error.code ? error.code : '';
+  if (code === 'auth/unauthorized-domain') {
+    return (
+      'This site (' +
+      window.location.hostname +
+      ') is not authorized yet. Add it in Firebase Console → Authentication → Settings → Authorized domains.'
+    );
+  }
+  if (code === 'auth/operation-not-allowed') {
+    return 'Google Sign-In is turned off. Enable Google under Firebase Console → Authentication → Sign-in method.';
+  }
+  if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
+    return 'Sign-in window was closed before finishing. Please try again.';
+  }
+  if (code === 'auth/network-request-failed') {
+    return 'Network error while signing in. Please check your internet connection.';
+  }
+  return 'Could not sign in (' + (code || 'unknown error') + '). Please try again.';
+}
+
+async function signInStaff() {
+  if (!auth || !googleProvider) {
+    showQueueError('Still connecting to Firebase. Please wait a second and try again.');
+    return;
+  }
+  clearQueueError();
   try {
     await signInWithPopup(auth, googleProvider);
   } catch (error) {
-    const errBox = document.getElementById('queue-error-text');
-    errBox.textContent = 'Staff sign-in was cancelled or blocked.';
-    errBox.classList.remove('hidden');
+    const code = error && error.code ? error.code : '';
+    // If browser/iframe blocks popups, fall back to redirect sign-in
+    if (
+      code === 'auth/popup-blocked' ||
+      code === 'auth/operation-not-supported-in-this-environment'
+    ) {
+      try {
+        await signInWithRedirect(auth, googleProvider);
+        return;
+      } catch (redirectError) {
+        showQueueError(getStaffSignInErrorMessage(redirectError));
+        return;
+      }
+    }
+    showQueueError(getStaffSignInErrorMessage(error));
+    console.error('Staff sign-in failed:', code, error);
   }
 }
 
@@ -1144,8 +1204,24 @@ function cleanupStaleDevServiceWorker() {
   });
 }
 
+function registerProductionServiceWorker() {
+  if (!('serviceWorker' in navigator) || window.location.protocol !== 'https:') {
+    return;
+  }
+  const host = window.location.hostname;
+  if (host.startsWith('ais-dev-') || host === 'localhost' || host === '127.0.0.1') {
+    return;
+  }
+  window.addEventListener('load', function () {
+    navigator.serviceWorker.register('./sw.js', { scope: './' }).catch(function () {
+      // Ignore service worker registration errors
+    });
+  });
+}
+
 function setupPWAInstallAndOffline() {
   cleanupStaleDevServiceWorker();
+  registerProductionServiceWorker();
   const installBtn = document.getElementById('install-app-btn');
   const installModal = document.getElementById('install-guide-modal');
   const guideText = document.getElementById('install-guide-text');
